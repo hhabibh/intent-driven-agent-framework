@@ -9,15 +9,15 @@ A framework is a reusable structure that converts **intent → outcome independe
 ## The five phases — each has an **Ask → Do → Gate**
 
 **1 · INTENT** — *What outcome, for whom, and what is explicitly out of scope?*
-- Do: write a one‑sentence intent, the target user, the **non‑goals**, and the **success test** (how you'll know it worked).
+- Do: write a one‑sentence intent, the target user, the **non‑goals**, and the **success test** (how you'll know it worked). Keep an **opportunity → solution** map so every planned build item traces back to this intent — if nothing asked for it, don't build it.
 - **Gate:** intent, non‑goals, and a concrete success test exist in writing. If you can't state the success test, you can't build the agent.
 
 **2 · CONTRACT** — *What does it consume, produce, hand off, and what must it never do?*
-- Do: list every **input** (with its source), every **output** (with its consumer), the **hand‑offs**, and the **authority boundary** (actions it is forbidden from taking).
+- Do: list every **input** (with its source), every **output** (with its consumer), the **hand‑offs**, and the **authority boundary** (actions it is forbidden from taking). Fix the vocabulary in a **ubiquitous‑language glossary** so every term means one thing across all agents and artifacts.
 - **Gate:** every input has a source, every output has a consumer, and the "never do" list is explicit. No dangling I/O.
 
 **3 · DESIGN** — *What is the flow, where are the decisions, and how does it fail safely?*
-- Do: sketch the spine **ingest → reason → decide → act → verify → emit**. Mark every **decision gate** (all branches covered), every **human‑in‑the‑loop** point, and every **failure/rollback** path. Default to **fail‑closed**.
+- Do: sketch the spine **ingest → reason → decide → act → verify → emit**. Guard the trust boundary — sanitise/validate inbound data (injection detection, sensitive‑data redaction) at **ingest** and validate outbound content (schema/safety) at **emit**. Mark every **decision gate** (all branches covered), every **human‑in‑the‑loop** point, and every **failure/rollback** path. Default to **fail‑closed**.
 - **Gate:** each decision covers all outcomes; each action has a verify step and a failure path; unsafe/unknown states stop rather than proceed.
 
 **4 · BUILD** — *Assemble it without letting it drift from the design.*
@@ -25,7 +25,7 @@ A framework is a reusable structure that converts **intent → outcome independe
 - **Gate:** it parses/runs green after each slice; generated artifacts match the spec.
 
 **5 · PROVE** — *Show it achieves the intent, safely, before you trust it.*
-- Do: run it against representative inputs; check the **success test from Phase 1**, the safety invariants, and determinism where required. Deploy on the **trust gradient**: *shadow → assisted → autonomous*, earned by measured agreement with a human baseline.
+- Do: run it against representative inputs; check the **success test from Phase 1**, the safety invariants, and determinism where required. Grade **blind and multi‑tier** — deterministic metrics plus a model‑as‑judge, neither shown the answer key. Deploy on the **trust gradient**: *shadow → assisted → autonomous*, earned by measured agreement with a human baseline.
 - **Gate:** the acceptance suite passes and it ran in **shadow/dry‑run before any live action**. "Done" = the Phase‑1 success test is green.
 
 **Coda · OPERATE & EVOLVE** — make it observable, measure it against intent continuously, capture what you deliberately deferred, and feed corrections back. Autonomy is *earned and revocable*, never granted at deploy time.
@@ -57,6 +57,24 @@ A framework is a reusable structure that converts **intent → outcome independe
 | Config that isn't gate‑checked | silent breakage in prod | objective done covers config (3/4) |
 | Grading with the answer visible | inflated, meaningless scores | honest evaluation (5) |
 | Straight to autonomous | first live action is the first test | trust gradient: shadow first (5) |
+
+---
+
+## Runtime capabilities (adopt proportionally)
+
+The five phases are the *method*; these are the runtime **capabilities** that execute it safely and economically. Each names a **function it must provide**, never a product.
+
+> **Proportionality rule.** Adopt the *smallest* set of capabilities that makes your phase gates green. Add one (a second agent, a gateway, a flywheel) only when a gate can't otherwise be met — and record why. Right‑size the platform to the intent.
+>
+> **Capability‑not‑product rule.** Everything below is a *function*, never a tool. Concrete tools are an implementation detail chosen per deployment; swapping one must never change a phase, a gate, or an invariant.
+
+- **Isolated execution & versioned workspace** *(Design/Build)* — each task runs in a disposable, scoped environment on its own branch/snapshot: reversible and collision‑free. *(e.g. any container/micro‑VM; any branch/worktree/snapshot)*
+- **Trust‑boundary guardrails** *(Design)* — inbound sanitation + injection detection + sensitive‑data redaction; outbound schema/safety validation.
+- **Model routing & cost economics** *(Design/Build/Operate)* — a provider‑agnostic gateway (balancing, rate limits, fallback) routing by task difficulty across capability tiers *(small / mid / frontier)*. The cost split is a **tunable parameter**, not a fixed rule; small‑model optimisation on isolated, well‑scoped subtasks is where most savings come from.
+- **Compositional orchestration (only when needed)** *(Design/Build/Prove)* — a coordinator routing work to domain agents with **micro‑context isolation**, and a **generator ↔ evaluator** split so nothing grades its own work. A single agent is correct when it meets the DoD — don't add agents you don't need.
+- **Memory distillation** *(Operate)* — consolidate episodic logs into durable semantic facts; raw transcripts are not the memory.
+- **Structured tracing & continuous evaluation** *(Prove/Operate)* — tree‑based telemetry (latency, tokens, decisions) feeding blind, multi‑tier evaluation and **auto‑demotion on drift**. *(e.g. any tracing/observability backend)*
+- **Data flywheel (optional maturity)** *(Operate)* — logged traces fuel preference optimisation and parameter‑efficient tuning; technique and provider are interchangeable.
 
 ---
 *Companion: `Agent_Framework_Guide.md` expands each phase with the why, heuristics, and a worked example.*

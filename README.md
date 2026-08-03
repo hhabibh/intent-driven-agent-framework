@@ -41,8 +41,17 @@ flowchart LR
     A -.->|drift → auto-demote| S
 ```
 
+## Two axes: method + runtime capabilities
+
+The five phases are the **method** — what to decide, in order, with a gate on each. Underneath them sits a small set of **runtime capabilities** (isolated execution, trust‑boundary guardrails, model routing & cost economics, optional multi‑agent orchestration, memory distillation, tracing & continuous evaluation) that let the method hold at enterprise scale and sane cost. Two rules keep the capabilities honest:
+
+- **Proportionality** — adopt only the capabilities a phase gate actually requires; a single agent on a single model is often the right answer.
+- **Capability, not product** — every capability is a *function*; the concrete tool is an implementation detail that must be swappable without moving a phase, gate, or invariant.
+
+The one‑pager lists these capabilities; the guide explains each with heuristics.
+
 ## Contents
-- **[Agent_Framework_OnePager.md](Agent_Framework_OnePager.md)** — the tight, keep‑it‑open checklist: 5 phases (Intent · Contract · Design · Build · Prove), each with an Ask → Do → Gate, plus 10 invariants and 8 anti‑patterns.
+- **[Agent_Framework_OnePager.md](Agent_Framework_OnePager.md)** — the tight, keep‑it‑open checklist: 5 phases (Intent · Contract · Design · Build · Prove), each with an Ask → Do → Gate, plus 10 invariants, 8 anti‑patterns, and the runtime capabilities (adopt proportionally).
 - **[Agent_Framework_Guide.md](Agent_Framework_Guide.md)** — the fuller companion: the *why* behind each phase, heuristics for the judgment calls, a neutral worked example (a Refund Request Agent), and the invariants expanded.
 
 ## The one‑line version

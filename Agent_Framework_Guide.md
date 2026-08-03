@@ -41,6 +41,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 - **Target user / consumer** of the outcome: the customer (gets a decision) and the finance team (gets clean records).
 - **Non‑goals** (the fence): *does not* handle chargebacks, *does not* change prices, *does not* refund above £X without a human.
 - **Success test**: a concrete, measurable statement — *"On a labelled set of past requests, the agent's decision matches the human's ≥ N% of the time, with **zero** wrongful auto‑refunds above policy."*
+- **Traceability**: keep an **opportunity → solution** map so every capability you later build traces back to this intent — if no intent asked for it, don't build it.
 
 **Heuristics:**
 - Write the **non‑goals first if you're stuck** — they're often clearer than the goals and they bound scope.
@@ -61,6 +62,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 - **Outputs** with a consumer each: decision (→ customer notifier), refund instruction (→ payments system), escalation (→ human queue), audit record (→ ledger).
 - **Hand‑offs**: to whom, with what payload, expecting what back (if anything).
 - **Authority boundary** — the "never do" list, made structural: *may read CRM; may issue refunds ≤ £X; may **not** exceed £X, alter prices, or touch chargebacks.* Enforce with least‑privilege credentials, not just prose.
+- **Ubiquitous‑language glossary** — fix the domain vocabulary so every term ("refund", "chargeback", "policy") means exactly one thing across every agent, spec, and artifact. An ambiguous word becomes an ambiguous contract.
 
 **Heuristics:**
 - **Every output needs a named consumer; every input needs a named source.** A dangling one is either a missing integration or a scope error — resolve it now.
@@ -78,13 +80,13 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 **Why:** Happy‑path design is easy and misleading. The value — and the safety — lives in the branches: the decision no one covered, the action that failed silently, the loop that never terminated.
 
 **Do — lay out the spine:** `ingest → reason → decide → act → verify → emit`.
-- **Ingest**: validate and normalise the input; reject/clarify malformed requests.
+- **Ingest**: validate and normalise the input; reject/clarify malformed requests. **Guard the trust boundary** — sanitise inbound data, detect prompt‑injection, and redact sensitive fields before anything downstream sees them.
 - **Reason**: gather context (CRM, policy) and form a proposed decision *with a rationale*.
 - **Decide** (gate): approve / deny / escalate. **Cover every branch** — an unhandled outcome is a latent bug.
 - **Human‑in‑the‑loop**: any **irreversible or high‑stakes** action (refund above a threshold, anything hard to claw back) routes to a person *before* acting.
 - **Act**: perform the refund via the payments system.
 - **Verify — don't trust**: confirm the refund actually posted by reading state back, *not* by trusting the API's `200 OK`. If verification fails → rollback/compensate → escalate.
-- **Emit**: write the decision, the rationale, and the outcome to the audit ledger; notify the customer.
+- **Emit**: write the decision, the rationale, and the outcome to the audit ledger; notify the customer. **Validate outbound** content against a schema/safety check before it leaves the boundary.
 
 **Safety design (bake in, don't bolt on):**
 - **Fail‑closed**: unknown policy, missing data, expired authorization → **stop and escalate**, never "approve because unsure."
@@ -129,7 +131,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 **Do:**
 - **Acceptance suite**: run the agent over representative/real inputs and check the **Phase‑1 success test** literally (e.g. matches the human baseline ≥ N%, zero over‑policy payouts). Assert the safety invariants hold (fail‑closed fires, loops bound, rollback works).
 - **Deterministic where it must be**: pin the parts that must be repeatable so tests aren't flaky.
-- **Honest evaluation**: when you compare the agent to a human/ground‑truth baseline, **never show the agent the answer.** Withhold the label from the prompt; measure agreement blind. (A grader that sees the answer key produces meaningless scores.)
+- **Honest evaluation**: when you compare the agent to a human/ground‑truth baseline, **never show the agent the answer.** Withhold the label from the prompt; measure agreement blind. (A grader that sees the answer key produces meaningless scores.) Grade **multi‑tier**: combine **deterministic metrics** (exact, repeatable checks) with a **model‑as‑judge** for qualities that resist a hard assertion — both blind, both against ground truth. Where there is no ground‑truth key (open‑ended generation), treat the model‑as‑judge as a *quality heuristic*, not proof.
 - **The trust gradient** — earn autonomy, don't grant it:
   1. **Shadow** — the agent runs on real inputs but its decisions are *recorded, not executed*; a human still owns the outcome. You measure agreement and, crucially, *categorise the disagreements* (a wrong auto‑approval is far worse than an over‑cautious escalation).
   2. **Assisted** — the agent acts on low‑risk cases, humans confirm the rest.
@@ -150,6 +152,43 @@ Shipping is the start of the loop, not the end.
 - **Autonomy is earned and revocable**: if measured performance degrades, demote the agent down the trust gradient automatically — protect the outcome first.
 - **Capture deferrals explicitly**: every "we'll do that later" is a decision, not a gap — write it down so it's visible and can be scheduled, not silently forgotten.
 - **Feed corrections back**: human overrides and edge cases are the highest‑value signal — route them back into the agent's rules/knowledge (and, where warranted, into tuning the underlying model).
+
+---
+
+## Runtime capabilities — the platform that executes the method
+
+The five phases are *what* to decide; these capabilities are *what runs* underneath so the method holds at enterprise scale and sane cost. Two rules keep them from quietly turning the framework into "one architecture you must build":
+
+- **Proportionality.** Adopt the *smallest* set of capabilities that makes your gates green. A second agent, a model gateway, a fine‑tuning flywheel — add each only when a gate can't otherwise be met, and write down why. A single agent on a single model is the *right* answer far more often than it looks.
+- **Capability, not product.** Every capability below is a *function*. The concrete tool (a specific container runtime, tracing backend, or tuning technique) is an implementation detail chosen per deployment; swapping it must never move a phase boundary, a gate, or an invariant. Naming a product in a derived design is an implementation note, never an architectural dependency.
+
+**Isolated execution & versioned workspace** *(serves Design/Build; enforces fail‑closed, least privilege, idempotent & auditable).* Every task runs in a disposable, scoped environment on its own branch or snapshot, so work is reversible and two tasks can't collide. *(Examples — not prescriptive: any container/micro‑VM sandbox; any branch/worktree/snapshot mechanism.)*
+
+**Trust‑boundary guardrails** *(serves Design; enforces fail‑closed, verify‑don't‑trust).* Sanitise and validate everything crossing *in* (injection detection, sensitive‑data redaction) and everything crossing *out* (schema and safety validation). The boundary is where an agent is most easily subverted; guard it explicitly rather than trusting upstream or the model.
+
+**Model routing & cost economics** *(serves Design/Build/Operate; enforces least privilege, verify‑don't‑trust, bound‑every‑loop).* Put a provider‑agnostic gateway in front of every model — it owns balancing, rate limits, and fallback, and makes providers interchangeable. Route by task difficulty across capability tiers (*small / mid / frontier*): the majority of well‑scoped subtasks belong on the smallest capable model, and that small‑model optimisation is where most of the cost saving lives. The exact split is a **tunable parameter**, never a hardcoded law — measure it, don't memorise it.
+
+**Compositional orchestration (only when the DoD needs it)** *(serves Design/Build/Prove; enforces separation of concerns, honest evaluation, HITL on the irreversible).* When one agent can't cleanly satisfy the Definition of Done, introduce a **coordinator** that routes work to domain agents over a natural‑language bus, and give each agent **micro‑context isolation** — only the context its task needs, which kills context rot and inheritance bloat. Keep the thing that *produces* work distinct from the thing that *judges* it (a **generator ↔ evaluator** split that negotiates an explicit DoD, with the evaluator blind to any answer key). This is the same *"don't let a component grade its own work"* rule from Contract, made structural. If a single agent meets the DoD, that *is* the right design — resist adding agents you don't need.
+
+**Memory distillation** *(serves Operate; enforces single source of truth, honest evaluation).* Consolidate episodic run logs into durable *semantic* facts; the raw transcript is not the memory. Distilled memory keeps context small (feeding the small‑model economics above) and keeps what the agent "knows" reviewable.
+
+**Structured tracing & continuous evaluation** *(serves Prove/Operate; enforces verify‑don't‑trust, objective done, honest evaluation).* Emit tree‑based telemetry — latency, tokens, and the decisions taken — for every run, and feed it into the blind multi‑tier evaluation from Phase 5, run continuously. Sustained drift **auto‑demotes** the agent down the trust gradient. *(Examples — not prescriptive: any tracing/observability backend.)*
+
+**Data flywheel (optional maturity)** *(serves Operate).* Once traces accumulate, they can fuel preference optimisation and parameter‑efficient tuning of the downstream models. Treat this as an *earned* maturity step, not a starting requirement — technique and provider are interchangeable, and most agents deliver their intended outcome long before they need it.
+
+### Method × capability — which capability serves which gate
+
+Each capability exists to make a phase gate green. If a capability doesn't trace to a gate, you probably don't need it (proportionality).
+
+| Capability | Phase(s) served | Gate it helps make green | Core or optional |
+|---|---|---|---|
+| Isolated execution & versioned workspace | Design · Build | Every action has a verify + rollback path; regenerate yields no diff | Core |
+| Trust‑boundary guardrails | Design | Unsafe/unknown inputs stop rather than proceed (fail‑closed) | Core |
+| Model routing & cost economics | Design · Build · Operate | Runs green economically; bounded, fallback‑safe calls | Core |
+| Compositional orchestration | Design · Build · Prove | All branches covered; nothing grades its own work | Optional (only if one agent can't meet the DoD) |
+| Memory distillation | Operate | Continuous success test stays cheap and reviewable | Optional |
+| Structured tracing & continuous evaluation | Prove · Operate | Acceptance green; auto‑demote on drift | Core |
+| Data flywheel | Operate | Sustained improvement of the proven envelope | Optional maturity |
 
 ---
 
