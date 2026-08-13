@@ -80,7 +80,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 **Why:** Happy‑path design is easy and misleading. The value — and the safety — lives in the branches: the decision no one covered, the action that failed silently, the loop that never terminated.
 
 **Do — lay out the spine:** `ingest → reason → decide → act → verify → emit`.
-- **Ingest**: validate and normalise the input; reject/clarify malformed requests. **Guard the trust boundary** — sanitise inbound data, detect prompt‑injection, and redact sensitive fields before anything downstream sees them.
+- **Ingest**: validate and normalise the input; reject/clarify malformed requests, **and confirm ambiguous *intent* before acting** — on free‑form surfaces most misfires come from an unclear request, not bad logic, so restate what you're about to do and let the user correct it first. **Guard the trust boundary** — sanitise inbound data, detect prompt‑injection, and redact sensitive fields before anything downstream sees them.
 - **Reason**: gather context (CRM, policy) and form a proposed decision *with a rationale*.
 - **Decide** (gate): approve / deny / escalate. **Cover every branch** — an unhandled outcome is a latent bug.
 - **Human‑in‑the‑loop**: any **irreversible or high‑stakes** action (refund above a threshold, anything hard to claw back) routes to a person *before* acting.
@@ -89,7 +89,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 - **Emit**: write the decision, the rationale, and the outcome to the audit ledger; notify the customer. **Validate outbound** content against a schema/safety check before it leaves the boundary.
 
 **Safety design (bake in, don't bolt on):**
-- **Fail‑closed**: unknown policy, missing data, expired authorization → **stop and escalate**, never "approve because unsure."
+- **Fail‑closed (hard vs soft)**: unknown policy, missing data, expired authorization → **stop and escalate**, never "approve because unsure." Distinguish a **hard** fail‑closed (irreversible/high‑stakes → halt + escalate) from a **soft** one (deny the step but return the denial as a *recoverable signal* the agent can reason around) — safety without dead‑ending every recoverable case.
 - **Bound every loop**: if the agent retries or re‑reasons, cap iterations and add a **circuit breaker** so a bad state can't spin forever or fan out unboundedly.
 - **Idempotency**: issuing the same refund twice must be impossible — key actions on a request id, dedupe, make retries safe.
 
@@ -130,6 +130,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 
 **Do:**
 - **Acceptance suite**: run the agent over representative/real inputs and check the **Phase‑1 success test** literally (e.g. matches the human baseline ≥ N%, zero over‑policy payouts). Assert the safety invariants hold (fail‑closed fires, loops bound, rollback works).
+- **Test adversarially**: where feasible, **inject faults and verify the agent recovers to a known‑good "golden state"** rather than only checking happy‑path outputs — a fault‑injection loop exercises exactly the branches Phase 3 worried about.
 - **Deterministic where it must be**: pin the parts that must be repeatable so tests aren't flaky.
 - **Honest evaluation**: when you compare the agent to a human/ground‑truth baseline, **never show the agent the answer.** Withhold the label from the prompt; measure agreement blind. (A grader that sees the answer key produces meaningless scores.) Grade **multi‑tier**: combine **deterministic metrics** (exact, repeatable checks) with a **model‑as‑judge** for qualities that resist a hard assertion — both blind, both against ground truth. Where there is no ground‑truth key (open‑ended generation), treat the model‑as‑judge as a *quality heuristic*, not proof.
 - **The trust gradient** — earn autonomy, don't grant it:
@@ -139,6 +140,7 @@ Throughout, we build a **Refund Request Agent**: a customer emails asking for a 
 
 **Heuristics:**
 - **Not all disagreements are equal.** Separate *unsafe* misses (the agent would have taken a bad irreversible action) from *conservative* ones (it escalated something a human would have closed). Zero unsafe misses matters more than a high headline agreement number.
+- **Traceability earns trust, not just performance.** However good the numbers, no one promotes a black box — expose the agent's steps and rationale so a human can follow them. Step‑level traceability is a *precondition* for moving up the gradient, not just an audit artifact.
 - **Shadow before live is non‑negotiable for irreversible actions.** It costs nothing and it surfaces exactly the edge cases the intent test should cover.
 
 **Gate:** acceptance suite green against the Phase‑1 success test; ran in shadow/dry‑run before any live action; disagreements categorised with **zero unsafe misses** before promotion.
@@ -170,6 +172,8 @@ The five phases are *what* to decide; these capabilities are *what runs* underne
 
 **Compositional orchestration (only when the DoD needs it)** *(serves Design/Build/Prove; enforces separation of concerns, honest evaluation, HITL on the irreversible).* When one agent can't cleanly satisfy the Definition of Done, introduce a **coordinator** that routes work to domain agents over a natural‑language bus, and give each agent **micro‑context isolation** — only the context its task needs, which kills context rot and inheritance bloat. Keep the thing that *produces* work distinct from the thing that *judges* it (a **generator ↔ evaluator** split that negotiates an explicit DoD, with the evaluator blind to any answer key). This is the same *"don't let a component grade its own work"* rule from Contract, made structural. If a single agent meets the DoD, that *is* the right design — resist adding agents you don't need.
 
+**Context budget & working‑set management** *(serves Design/Operate; enforces objective done, idempotent & auditable).* Treat the context window as the **scarce resource** every other mechanism competes for: rebuild the working set each turn, evict or summarise stale content as it grows, and — the key discipline — **truncate a large tool output *before* it reaches the context while writing the full result to the audit log**. The model sees a bounded, relevant view; the audit sees everything. This reconciles a bounded context with full auditability instead of trading one for the other.
+
 **Memory distillation** *(serves Operate; enforces single source of truth, honest evaluation).* Consolidate episodic run logs into durable *semantic* facts; the raw transcript is not the memory. Distilled memory keeps context small (feeding the small‑model economics above) and keeps what the agent "knows" reviewable.
 
 **Structured tracing & continuous evaluation** *(serves Prove/Operate; enforces verify‑don't‑trust, objective done, honest evaluation).* Emit tree‑based telemetry — latency, tokens, and the decisions taken — for every run, and feed it into the blind multi‑tier evaluation from Phase 5, run continuously. Sustained drift **auto‑demotes** the agent down the trust gradient. *(Examples — not prescriptive: any tracing/observability backend.)*
@@ -186,6 +190,7 @@ Each capability exists to make a phase gate green. If a capability doesn't trace
 | Trust‑boundary guardrails | Design | Unsafe/unknown inputs stop rather than proceed (fail‑closed) | Core |
 | Model routing & cost economics | Design · Build · Operate | Runs green economically; bounded, fallback‑safe calls | Core |
 | Compositional orchestration | Design · Build · Prove | All branches covered; nothing grades its own work | Optional (only if one agent can't meet the DoD) |
+| Context budget & working set | Design · Operate | Bounded context without losing auditability | Core |
 | Memory distillation | Operate | Continuous success test stays cheap and reviewable | Optional |
 | Structured tracing & continuous evaluation | Prove · Operate | Acceptance green; auto‑demote on drift | Core |
 | Data flywheel | Operate | Sustained improvement of the proven envelope | Optional maturity |

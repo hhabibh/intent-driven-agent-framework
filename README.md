@@ -43,7 +43,7 @@ flowchart LR
 
 ## Two axes: method + runtime capabilities
 
-The five phases are the **method** — what to decide, in order, with a gate on each. Underneath them sits a small set of **runtime capabilities** (isolated execution, trust‑boundary guardrails, model routing & cost economics, optional multi‑agent orchestration, memory distillation, tracing & continuous evaluation) that let the method hold at enterprise scale and sane cost. Two rules keep the capabilities honest:
+The five phases are the **method** — what to decide, in order, with a gate on each. Underneath them sits a small set of **runtime capabilities** (isolated execution, trust‑boundary guardrails, model routing & cost economics, optional multi‑agent orchestration, context‑budget management, memory distillation, tracing & continuous evaluation) that let the method hold at enterprise scale and sane cost. Two rules keep the capabilities honest:
 
 - **Proportionality** — adopt only the capabilities a phase gate actually requires; a single agent on a single model is often the right answer.
 - **Capability, not product** — every capability is a *function*; the concrete tool is an implementation detail that must be swappable without moving a phase, gate, or invariant.

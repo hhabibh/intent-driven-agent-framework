@@ -17,7 +17,7 @@ A framework is a reusable structure that converts **intent → outcome independe
 - **Gate:** every input has a source, every output has a consumer, and the "never do" list is explicit. No dangling I/O.
 
 **3 · DESIGN** — *What is the flow, where are the decisions, and how does it fail safely?*
-- Do: sketch the spine **ingest → reason → decide → act → verify → emit**. Guard the trust boundary — sanitise/validate inbound data (injection detection, sensitive‑data redaction) at **ingest** and validate outbound content (schema/safety) at **emit**. Mark every **decision gate** (all branches covered), every **human‑in‑the‑loop** point, and every **failure/rollback** path. Default to **fail‑closed**.
+- Do: sketch the spine **ingest → reason → decide → act → verify → emit**. At **ingest**, confirm ambiguous **intent** before acting (most misfires are unclear requests, not bad logic) and guard the trust boundary — sanitise/validate inbound data (injection detection, sensitive‑data redaction); validate outbound content (schema/safety) at **emit**. Mark every **decision gate** (all branches covered), every **human‑in‑the‑loop** point, and every **failure/rollback** path. Default to **fail‑closed** — *hard* (halt + escalate) for the irreversible, *soft* (deny but hand back a recoverable signal) where the agent can safely self‑correct.
 - **Gate:** each decision covers all outcomes; each action has a verify step and a failure path; unsafe/unknown states stop rather than proceed.
 
 **4 · BUILD** — *Assemble it without letting it drift from the design.*
@@ -25,7 +25,7 @@ A framework is a reusable structure that converts **intent → outcome independe
 - **Gate:** it parses/runs green after each slice; generated artifacts match the spec.
 
 **5 · PROVE** — *Show it achieves the intent, safely, before you trust it.*
-- Do: run it against representative inputs; check the **success test from Phase 1**, the safety invariants, and determinism where required. Grade **blind and multi‑tier** — deterministic metrics plus a model‑as‑judge, neither shown the answer key. Deploy on the **trust gradient**: *shadow → assisted → autonomous*, earned by measured agreement with a human baseline.
+- Do: run it against representative inputs; check the **success test from Phase 1**, the safety invariants, and determinism where required. Where feasible, test adversarially — **inject faults and verify against a known‑good "golden state."** Grade **blind and multi‑tier** — deterministic metrics plus a model‑as‑judge, neither shown the answer key. Deploy on the **trust gradient**: *shadow → assisted → autonomous*, earned by measured agreement with a human baseline **and by step‑level traceability** — no one promotes a black box.
 - **Gate:** the acceptance suite passes and it ran in **shadow/dry‑run before any live action**. "Done" = the Phase‑1 success test is green.
 
 **Coda · OPERATE & EVOLVE** — make it observable, measure it against intent continuously, capture what you deliberately deferred, and feed corrections back. Autonomy is *earned and revocable*, never granted at deploy time.
@@ -72,6 +72,7 @@ The five phases are the *method*; these are the runtime **capabilities** that ex
 - **Trust‑boundary guardrails** *(Design)* — inbound sanitation + injection detection + sensitive‑data redaction; outbound schema/safety validation.
 - **Model routing & cost economics** *(Design/Build/Operate)* — a provider‑agnostic gateway (balancing, rate limits, fallback) routing by task difficulty across capability tiers *(small / mid / frontier)*. The cost split is a **tunable parameter**, not a fixed rule; small‑model optimisation on isolated, well‑scoped subtasks is where most savings come from.
 - **Compositional orchestration (only when needed)** *(Design/Build/Prove)* — a coordinator routing work to domain agents with **micro‑context isolation**, and a **generator ↔ evaluator** split so nothing grades its own work. A single agent is correct when it meets the DoD — don't add agents you don't need.
+- **Context budget & working set** *(Design/Operate)* — treat the context window as the scarce resource: curate what the model sees each turn, evict/summarise stale content, and **truncate tool output before it reaches context while storing the full result to the audit log** (bounded view for the model, full record for the audit).
 - **Memory distillation** *(Operate)* — consolidate episodic logs into durable semantic facts; raw transcripts are not the memory.
 - **Structured tracing & continuous evaluation** *(Prove/Operate)* — tree‑based telemetry (latency, tokens, decisions) feeding blind, multi‑tier evaluation and **auto‑demotion on drift**. *(e.g. any tracing/observability backend)*
 - **Data flywheel (optional maturity)** *(Operate)* — logged traces fuel preference optimisation and parameter‑efficient tuning; technique and provider are interchangeable.
